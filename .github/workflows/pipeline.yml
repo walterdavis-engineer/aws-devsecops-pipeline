@@ -43,7 +43,7 @@ jobs:
           python-version: "3.12"
       - run: pip install semgrep==1.90.0 "setuptools<81"  # setuptools<81 still ships pkg_resources (removed in 81+), which semgrep's deps import
       - name: Semgrep scan (fails on findings)
-        run: semgrep scan --config auto --error --sarif --output semgrep.sarif app/  # SAST on app code; Checkov owns the IaC
+        run: semgrep scan --config auto --error --sarif-output=semgrep.sarif --metrics=off app/  # SAST on app code; Checkov owns the IaC
       - name: Upload SARIF
         if: always()
         uses: github/codeql-action/upload-sarif@v3
