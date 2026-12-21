@@ -12,6 +12,16 @@ security is covered by **CloudTrail, GuardDuty, and Security Hub**. Every contro
 
 > Architecture diagram and flow: [`docs/architecture.md`](docs/architecture.md).
 
+> **⚠️ Note on App Runner (Dec 2026):** AWS stopped accepting **new** App Runner
+> customers on **April 30, 2026**, so an AWS account with no prior App Runner usage can
+> no longer create services. In this project the pipeline, all six security gates, the
+> hardened image (built, CVE-scanned, and pushed to ECR), and the Terraform IaC are
+> complete and green — only the final App Runner deploy step can't run on a new account.
+> AWS's own recommended replacement is **Amazon ECS**, so the **live, running** version of
+> this exact pipeline is the companion repo:
+> **[aws-devsecops-pipeline-ecs](https://github.com/walterdavis-engineer/aws-devsecops-pipeline-ecs)**
+> (ECS Fargate in private subnets behind an ALB + AWS WAF).
+
 ---
 
 ## What this demonstrates (the resume line)
