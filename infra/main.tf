@@ -60,11 +60,12 @@ data "aws_iam_policy_document" "github_trust" {
       values   = ["sts.amazonaws.com"]
     }
 
-    # Lock the role to ONLY this repo + branch.
+    # Lock the role to ONLY this repo (any ref). To restrict to a single branch,
+    # use "repo:${var.github_repo}:ref:refs/heads/${var.github_branch}".
     condition {
       test     = "StringLike"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repo}:ref:refs/heads/${var.github_branch}"]
+      values   = ["repo:${var.github_repo}:*"]
     }
   }
 }
