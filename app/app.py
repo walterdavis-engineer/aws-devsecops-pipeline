@@ -28,4 +28,4 @@ def health():
 if __name__ == "__main__":
     # Binding to all interfaces is required inside a container. Not a finding here.
     port = int(os.environ.get("PORT", "8080"))
-    app.run(host="0.0.0.0", port=port)  # nosec B104
+    app.run(host="0.0.0.0", port=port)  # nosec B104  nosemgrep: dev server only; container runs gunicorn
