@@ -41,7 +41,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install semgrep==1.90.0 setuptools  # setuptools provides pkg_resources (missing on runner Python 3.12)
+      - run: pip install semgrep==1.90.0 "setuptools<81"  # setuptools<81 still ships pkg_resources (removed in 81+), which semgrep's deps import
       - name: Semgrep scan (fails on findings)
         run: semgrep scan --config auto --error --sarif --output semgrep.sarif
       - name: Upload SARIF
@@ -56,14 +56,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Trivy filesystem scan
-        uses: aquasecurity/trivy-action@v0.30.0
-        with:
-          scan-type: fs
-          scan-ref: .
-          severity: HIGH,CRITICAL
-          exit-code: "1"        # fail the build on HIGH/CRITICAL
-          ignore-unfixed: true  # only flag vulns that have a fix available
+      - name: Install Trivy
+        run: curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+      - name: Trivy filesystem scan (blocks on HIGH/CRITICAL, fixable only)
+        run: trivy fs --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed .
 
   iac-scan:
     name: 4 · IaC Scan (Checkov)
@@ -118,13 +114,12 @@ jobs:
             -t "$REGISTRY/$ECR_REPO:${{ github.sha }}" \
             -t "$REGISTRY/$ECR_REPO:latest" .
 
+      - name: Install Trivy
+        run: curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
       - name: Scan image for CVEs (Trivy — blocks on HIGH/CRITICAL)
-        uses: aquasecurity/trivy-action@v0.30.0
-        with:
-          image-ref: ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPO }}:${{ github.sha }}
-          severity: HIGH,CRITICAL
-          exit-code: "1"
-          ignore-unfixed: true
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        run: trivy image --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed "$REGISTRY/$ECR_REPO:${{ github.sha }}"
 
       - name: Push image to ECR
         env:
