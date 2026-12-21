@@ -28,4 +28,5 @@ def health():
 if __name__ == "__main__":
     # Binding to all interfaces is required inside a container. Not a finding here.
     port = int(os.environ.get("PORT", "8080"))
-    app.run(host="0.0.0.0", port=port)  # nosec B104  nosemgrep: dev server only; container runs gunicorn
+    # Bind-all is required inside a container; the production image serves via gunicorn, not this dev server.
+    app.run(host="0.0.0.0", port=port)  # nosec B104  # nosemgrep: python.flask.security.audit.app-run-param-config.avoid_app_run_with_bad_host
