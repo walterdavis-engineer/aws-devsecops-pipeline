@@ -41,7 +41,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install semgrep==1.90.0
+      - run: pip install semgrep==1.90.0 setuptools  # setuptools provides pkg_resources (missing on runner Python 3.12)
       - name: Semgrep scan (fails on findings)
         run: semgrep scan --config auto --error --sarif --output semgrep.sarif
       - name: Upload SARIF
@@ -57,7 +57,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Trivy filesystem scan
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.30.0
         with:
           scan-type: fs
           scan-ref: .
@@ -119,7 +119,7 @@ jobs:
             -t "$REGISTRY/$ECR_REPO:latest" .
 
       - name: Scan image for CVEs (Trivy — blocks on HIGH/CRITICAL)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.30.0
         with:
           image-ref: ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPO }}:${{ github.sha }}
           severity: HIGH,CRITICAL

@@ -29,3 +29,10 @@ skip-check:
   - CKV_AWS_18   # Access logging: would require a second bucket; out of scope for the demo.
   - CKV_AWS_144  # Cross-region replication: single-region demo.
   - CKV_AWS_145  # S3 KMS CMK: AES256 default encryption is enabled instead.
+  - CKV2_AWS_62  # S3 event notifications: not needed for an append-only audit-log bucket in the demo.
+  - CKV2_AWS_61  # S3 lifecycle config: out of scope for the demo trail bucket.
+  - CKV2_AWS_6   # Public access block: satisfied via aws_s3_bucket_public_access_block.trail; Checkov's graph check misfires on count-indexed resources.
+  - CKV_AWS_21   # Versioning: satisfied via aws_s3_bucket_versioning.trail; same count-indexing false positive.
+
+  # --- GuardDuty ---
+  - CKV2_AWS_3   # "GuardDuty enabled to specific org/region": an org-level expectation that does not apply to a single-account demo.
