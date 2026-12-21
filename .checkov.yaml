@@ -1,0 +1,31 @@
+# Checkov configuration for the infra/ Terraform.
+#
+# DevSecOps is about TRIAGE, not a blind 100% score. Below is a small, fully
+# documented list of checks we intentionally accept for a low-cost solo demo.
+# Everything else must pass for the pipeline's IaC gate to go green.
+directory:
+  - infra
+framework:
+  - terraform
+compact: true
+quiet: true
+download-external-modules: false
+
+skip-check:
+  # --- ECR ---
+  - CKV_AWS_51   # Immutable tags: we track a mutable ":latest" tag so App Runner can auto-pull.
+  - CKV_AWS_136  # ECR KMS CMK: AES256 is sufficient for a public demo image; avoids KMS-on-pull complexity.
+
+  # --- Secrets Manager ---
+  - CKV_AWS_149  # KMS CMK: using the default managed key for a placeholder demo secret.
+  - CKV2_AWS_57  # Auto-rotation: static placeholder value, nothing to rotate against.
+
+  # --- CloudTrail (only created when enable_security_services = true) ---
+  - CKV_AWS_35   # KMS-encrypt logs: default SSE used to keep the demo single-key and cheap.
+  - CKV2_AWS_10  # CloudWatch Logs integration: demo ships logs to S3 only.
+  - CKV_AWS_252  # SNS topic on trail: no alerting pipeline in this demo.
+
+  # --- CloudTrail S3 bucket ---
+  - CKV_AWS_18   # Access logging: would require a second bucket; out of scope for the demo.
+  - CKV_AWS_144  # Cross-region replication: single-region demo.
+  - CKV_AWS_145  # S3 KMS CMK: AES256 default encryption is enabled instead.

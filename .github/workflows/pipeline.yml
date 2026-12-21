@@ -1,0 +1,140 @@
+name: DevSecOps Pipeline
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+# Least-privilege token. id-token lets us federate to AWS with OIDC (no stored keys).
+permissions:
+  contents: read
+  id-token: write
+  security-events: write # upload SARIF to the GitHub Security tab
+
+env:
+  AWS_REGION: us-east-1
+  ECR_REPO: copious-devsecops-demo
+  APP_RUNNER_SERVICE: copious-devsecops-demo
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # SHIFT-LEFT SECURITY GATES  (run on every push & PR, in parallel)
+  # ---------------------------------------------------------------------------
+  secret-scan:
+    name: 1 · Secret Scan (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history so Gitleaks can scan past commits
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  sast:
+    name: 2 · SAST (Semgrep)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install semgrep==1.90.0
+      - name: Semgrep scan (fails on findings)
+        run: semgrep scan --config auto --error --sarif --output semgrep.sarif
+      - name: Upload SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: semgrep.sarif
+        continue-on-error: true
+
+  dependency-scan:
+    name: 3 · Dependency Scan (Trivy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Trivy filesystem scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          severity: HIGH,CRITICAL
+          exit-code: "1"        # fail the build on HIGH/CRITICAL
+          ignore-unfixed: true  # only flag vulns that have a fix available
+
+  iac-scan:
+    name: 4 · IaC Scan (Checkov)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install checkov==3.2.334
+      - name: Checkov scan of Terraform
+        run: checkov --config-file .checkov.yaml
+
+  test:
+    name: 5 · Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r app/requirements.txt pytest
+      - run: pytest -q
+        working-directory: app
+
+  # ---------------------------------------------------------------------------
+  # BUILD → SCAN IMAGE → PUSH → DEPLOY  (only on push to main, after all gates pass)
+  # ---------------------------------------------------------------------------
+  build-scan-deploy:
+    name: 6 · Build, Scan Image & Deploy
+    needs: [secret-scan, sast, dependency-scan, iac-scan, test]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC — no stored keys)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Log in to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build image
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        run: |
+          docker build \
+            -t "$REGISTRY/$ECR_REPO:${{ github.sha }}" \
+            -t "$REGISTRY/$ECR_REPO:latest" .
+
+      - name: Scan image for CVEs (Trivy — blocks on HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPO }}:${{ github.sha }}
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          ignore-unfixed: true
+
+      - name: Push image to ECR
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        run: |
+          docker push "$REGISTRY/$ECR_REPO:${{ github.sha }}"
+          docker push "$REGISTRY/$ECR_REPO:latest"
+
+      - name: Deploy (trigger App Runner rollout)
+        run: |
+          aws apprunner start-deployment \
+            --service-arn "${{ secrets.APP_RUNNER_SERVICE_ARN }}"
+          echo "Deployment triggered. App Runner is rolling out the new image."
