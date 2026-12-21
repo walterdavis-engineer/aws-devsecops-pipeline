@@ -60,12 +60,14 @@ data "aws_iam_policy_document" "github_trust" {
       values   = ["sts.amazonaws.com"]
     }
 
-    # Lock the role to ONLY this repo (any ref). To restrict to a single branch,
-    # use "repo:${var.github_repo}:ref:refs/heads/${var.github_branch}".
+    # GitHub issues OIDC `sub` claims in its immutable-ID format:
+    # repo:<owner>@<owner_id>/<repo>@<repo_id>:ref:refs/heads/<branch>.
+    # Pinning the numeric IDs locks this to exactly one owner+repo (rename-proof),
+    # scoped to the main branch.
     condition {
       test     = "StringLike"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repo}:*"]
+      values   = ["repo:walterdavis-engineer@283849210/aws-devsecops-pipeline@1504983036:ref:refs/heads/${var.github_branch}"]
     }
   }
 }
